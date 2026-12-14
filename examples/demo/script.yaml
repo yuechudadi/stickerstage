@@ -3,8 +3,10 @@ canvas:
   width: 1080
   height: 1920
   fps: 24
+bgm: assets/bgm.wav
+bgm_volume: 0.18
 scenes:
-  - duration: 2.5
+  - voice: assets/line1.wav   # scene length syncs to the voice clip
     background:
       image: assets/room.png
     foreground:
@@ -23,7 +25,7 @@ scenes:
       top: "下班回家啦"
       dialogue: "我回来啦！今天有没有想我？"
       bottom: "StickerStage demo · scene 1"
-  - duration: 2.5
+  - voice: assets/line2.wav
     background:
       image: assets/night.png
     foreground:
