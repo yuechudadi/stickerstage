@@ -88,10 +88,33 @@ def save_gif(frames, name):
     )
 
 
+def tone_wav(name, notes, rate=16000):
+    """Placeholder voice/BGM: a little melody, replace with real TTS audio."""
+    import math
+    import struct
+    import wave
+
+    frames = b""
+    for freq, seconds in notes:
+        for i in range(int(rate * seconds)):
+            env = min(1.0, i / (rate * 0.03), (rate * seconds - i) / (rate * 0.05))
+            frames += struct.pack(
+                "<h", int(9000 * env * math.sin(2 * math.pi * freq * i / rate))
+            )
+    with wave.open(str(OUT / name), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
+
+
 if __name__ == "__main__":
     room()
     night()
     save_gif(blob_frames((255, 255, 255, 255), (245, 180, 180, 255)), "hero.gif")
     save_gif(blob_frames((198, 150, 110, 255), (230, 190, 150, 255), wave=True),
              "buddy.gif")
+    tone_wav("line1.wav", [(660, 0.5), (880, 0.5), (660, 0.5), (990, 0.5)])
+    tone_wav("line2.wav", [(520, 0.6), (440, 0.6), (392, 0.6)])
+    tone_wav("bgm.wav", [(262, 1.0), (330, 1.0), (392, 1.0), (330, 1.0)])
     print("assets written to", OUT)
