@@ -1,0 +1,40 @@
+title: demo-sticker-story
+canvas:
+  width: 1080
+  height: 1920
+  fps: 24
+scenes:
+  - duration: 2.5
+    background:
+      image: assets/room.png
+    foreground:
+      color: "#3a2a24"
+      height: 320
+    stickers:
+      - file: assets/hero.gif
+        width: 540
+        x: 90
+        y: 1010
+      - file: assets/buddy.gif
+        width: 590
+        x: 430
+        y: 960
+    subtitles:
+      top: "下班回家啦"
+      dialogue: "我回来啦！今天有没有想我？"
+      bottom: "StickerStage demo · scene 1"
+  - duration: 2.5
+    background:
+      image: assets/night.png
+    foreground:
+      color: "#141a30"
+      height: 320
+    stickers:
+      - file: assets/hero.gif
+        width: 620
+        x: center
+        y: 960
+    subtitles:
+      top: "夜深了"
+      dialogue: "晚安，明天也要一起玩哦。"
+      bottom: "StickerStage demo · scene 2"
