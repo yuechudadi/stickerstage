@@ -7,3 +7,4 @@ build/
 examples/demo/assets/*.png
 examples/demo/assets/*.gif
 examples/demo/preview.png
+examples/demo/assets/*.wav
