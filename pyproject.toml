@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stickerstage"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn GIF stickers and a YAML script into a 9:16 story video with three-layer subtitles"
 readme = "README.md"
 license = { text = "MIT" }
