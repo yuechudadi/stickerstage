@@ -90,3 +90,70 @@ def test_cli_validate_and_init(tmp_path, capsys):
     assert main(["init", str(target)]) == 0
     assert (target / "script.yaml").exists()
     assert main(["init", str(target)]) == 1  # refuses to overwrite
+
+
+def make_wav(path: Path, seconds: float, freq: int = 440) -> None:
+    import math
+    import struct
+    import wave
+
+    rate = 16000
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        frames = b"".join(
+            struct.pack("<h", int(12000 * math.sin(2 * math.pi * freq * i / rate)))
+            for i in range(int(rate * seconds))
+        )
+        wav.writeframes(frames)
+
+
+VOICE_SCRIPT = """
+title: voice-test
+canvas: {width: 270, height: 480, fps: 12}
+bgm: bgm.wav
+scenes:
+  - background: {color: "#223"}
+    voice: line1.wav
+    subtitles: {dialogue: "第一句"}
+  - duration: 3.0
+    background: {color: "#322"}
+    voice: line2.wav
+    voice_delay: 0.5
+    pad_after: 0.5
+    subtitles: {dialogue: "第二句"}
+"""
+
+
+def test_voice_sync_sets_scene_duration(tmp_path):
+    make_wav(tmp_path / "line1.wav", 1.0)
+    make_wav(tmp_path / "line2.wav", 0.6)
+    make_wav(tmp_path / "bgm.wav", 2.0, freq=220)
+    script = load_script(write_script(tmp_path, VOICE_SCRIPT))
+    # scene 1: 0.15 delay + 1.0 voice + 0.35 pad = 1.5
+    assert abs(script.scenes[0].duration - 1.5) < 0.05
+    # scene 2: explicit 3.0 wins over 0.5 + 0.6 + 0.5 = 1.6
+    assert script.scenes[1].duration == 3.0
+    assert abs(script.total_duration - 4.5) < 0.05
+
+
+def test_scene_without_duration_or_voice_is_an_error(tmp_path):
+    bad = "title: x\nscenes:\n  - background: {color: '#111'}\n"
+    with pytest.raises(ScriptError, match="voice"):
+        load_script(write_script(tmp_path, bad))
+
+
+def test_render_with_voice_and_bgm_has_audio(tmp_path):
+    make_wav(tmp_path / "line1.wav", 1.0)
+    make_wav(tmp_path / "line2.wav", 0.6)
+    make_wav(tmp_path / "bgm.wav", 2.0, freq=220)
+    script = load_script(write_script(tmp_path, VOICE_SCRIPT))
+    out = Renderer(script).render(tmp_path / "voiced.mp4")
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries",
+         "stream=codec_type", "-of", "csv=p=0", str(out)],
+        capture_output=True, text=True, check=True,
+    )
+    assert "audio" in probe.stdout
+    assert "video" in probe.stdout
