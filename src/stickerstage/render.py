@@ -168,26 +168,73 @@ class Renderer:
                 )
             yield frame
 
+    def _audio_args(self) -> tuple[list[str], list[str]]:
+        """Build ffmpeg input/filter args for scene voices + BGM.
+
+        Returns (extra_input_args, output_args). Voice clips are delayed to
+        their scene's start offset (plus voice_delay) and mixed together;
+        BGM loops underneath at bgm_volume when voices exist.
+        """
+        s = self.script
+        voices: list[tuple[int, float]] = []  # (input_index, start_seconds)
+        inputs: list[str] = []
+        offset = 0.0
+        next_index = 1
+        for scene in s.scenes:
+            if scene.voice:
+                inputs += ["-i", str(scene.voice)]
+                voices.append((next_index, offset + scene.voice_delay))
+                next_index += 1
+            offset += scene.duration
+        bgm_index = None
+        if s.bgm:
+            inputs += ["-stream_loop", "-1", "-i", str(s.bgm)]
+            bgm_index = next_index
+        if not voices and bgm_index is None:
+            return [], []
+
+        filters: list[str] = []
+        labels: list[str] = []
+        for n, (index, start) in enumerate(voices):
+            delay_ms = round(start * 1000)
+            filters.append(f"[{index}:a]adelay={delay_ms}|{delay_ms}[v{n}]")
+            labels.append(f"[v{n}]")
+        if bgm_index is not None:
+            volume = s.bgm_volume if voices else 1.0
+            filters.append(f"[{bgm_index}:a]volume={volume}[bgm]")
+            labels.append("[bgm]")
+        total = s.total_duration
+        if len(labels) == 1:
+            filters.append(f"{labels[0]}atrim=0:{total:.3f}[aout]")
+        else:
+            filters.append(
+                "".join(labels)
+                + f"amix=inputs={len(labels)}:duration=longest:normalize=0,"
+                + f"atrim=0:{total:.3f}[aout]"
+            )
+        output = [
+            "-filter_complex", ";".join(filters),
+            "-map", "0:v", "-map", "[aout]",
+            "-c:a", "aac", "-b:a", "160k",
+        ]
+        return inputs, output
+
     def render(self, output: str | Path) -> Path:
         if shutil.which("ffmpeg") is None:
             raise RuntimeError("ffmpeg not found in PATH; please install ffmpeg")
         s = self.script
         output = Path(output)
         output.parent.mkdir(parents=True, exist_ok=True)
+        audio_inputs, audio_output = self._audio_args()
         cmd = [
             "ffmpeg", "-y",
             "-f", "rawvideo", "-pix_fmt", "rgb24",
             "-s", f"{s.width}x{s.height}", "-r", str(s.fps),
             "-i", "-",
-        ]
-        if s.bgm:
-            cmd += ["-stream_loop", "-1", "-i", str(s.bgm)]
-        cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "19",
-                "-preset", "medium", "-movflags", "+faststart"]
-        if s.bgm:
-            cmd += ["-map", "0:v", "-map", "1:a", "-c:a", "aac",
-                    "-b:a", "160k", "-shortest"]
-        cmd.append(str(output))
+        ] + audio_inputs + [
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "19",
+            "-preset", "medium", "-movflags", "+faststart",
+        ] + audio_output + [str(output)]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         assert proc.stdin is not None
