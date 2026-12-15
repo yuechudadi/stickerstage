@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from .audio import AudioError, probe_duration
+
 
 class ScriptError(ValueError):
     """Raised when a script file is invalid."""
@@ -35,6 +37,10 @@ class Scene:
     subtitle_top: str = ""
     subtitle_dialogue: str = ""
     subtitle_bottom: str = ""
+    voice: Path | None = None
+    voice_delay: float = 0.15
+    pad_after: float = 0.35
+    voice_duration: float = 0.0
 
 
 @dataclass
@@ -46,6 +52,7 @@ class Script:
     scenes: list[Scene]
     base_dir: Path
     bgm: Path | None = None
+    bgm_volume: float = 0.25
     font: Path | None = None
 
     @property
@@ -89,12 +96,29 @@ def load_script(path: str | Path) -> Script:
     for i, raw in enumerate(raw_scenes, 1):
         if not isinstance(raw, dict):
             raise ScriptError(f"scene {i} must be a mapping")
-        duration = float(raw.get("duration", 0))
-        if duration <= 0:
-            raise ScriptError(f"scene {i}: duration must be > 0")
+        explicit_duration = float(raw.get("duration", 0) or 0)
+        scene = Scene(duration=explicit_duration)
+        if raw.get("voice"):
+            scene.voice = _resolve(base, raw["voice"], f"scene {i} voice")
+            scene.voice_delay = float(raw.get("voice_delay", 0.15))
+            scene.pad_after = float(raw.get("pad_after", 0.35))
+            if scene.voice_delay < 0 or scene.pad_after < 0:
+                raise ScriptError(f"scene {i}: voice_delay/pad_after must be >= 0")
+            try:
+                scene.voice_duration = probe_duration(scene.voice)
+            except AudioError as exc:
+                raise ScriptError(str(exc)) from exc
+            # Voice-sync: the scene lasts at least delay + voice + tail pad,
+            # so dialogue is never cut off. An explicit duration acts as a
+            # minimum hold time.
+            needed = scene.voice_delay + scene.voice_duration + scene.pad_after
+            scene.duration = max(explicit_duration, needed)
+        if scene.duration <= 0:
+            raise ScriptError(
+                f"scene {i}: set 'duration', or give a 'voice' file to sync to"
+            )
 
         bg = raw.get("background") or {}
-        scene = Scene(duration=duration)
         if isinstance(bg, str):
             scene.background_color = bg
         elif isinstance(bg, dict):
@@ -131,6 +155,9 @@ def load_script(path: str | Path) -> Script:
         scenes.append(scene)
 
     bgm = _resolve(base, data["bgm"], "bgm") if data.get("bgm") else None
+    bgm_volume = float(data.get("bgm_volume", 0.25))
+    if not 0.0 <= bgm_volume <= 1.0:
+        raise ScriptError("bgm_volume must be between 0 and 1")
     font = _resolve(base, data["font"], "font") if data.get("font") else None
     return Script(
         title=str(data.get("title", "untitled")),
@@ -140,5 +167,6 @@ def load_script(path: str | Path) -> Script:
         scenes=scenes,
         base_dir=base,
         bgm=bgm,
+        bgm_volume=bgm_volume,
         font=font,
     )
